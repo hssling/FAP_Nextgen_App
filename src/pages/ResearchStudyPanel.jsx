@@ -71,6 +71,7 @@ const ResearchStudyPanel = ({ adminId }) => {
   const [resolutions, setResolutions] = useState({});
   const [search, setSearch] = useState('');
   const [mentorFilter, setMentorFilter] = useState('all');
+  const [rosterOrder, setRosterOrder] = useState('currentMentor');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [loading, setLoading] = useState(true);
@@ -175,6 +176,22 @@ const ResearchStudyPanel = ({ adminId }) => {
       .some(value => String(value || '').toLowerCase().includes(query));
     const matchesMentor = mentorFilter === 'all' || resolution.mentorId === mentorFilter;
     return matchesSearch && matchesMentor;
+  }).sort((left, right) => {
+    const leftResolution = resolutions[left.id] || {};
+    const rightResolution = resolutions[right.id] || {};
+    const leftStudent = profilesById.get(leftResolution.studentId) || {};
+    const rightStudent = profilesById.get(rightResolution.studentId) || {};
+    const leftMentor = profilesById.get(leftResolution.mentorId) || {};
+    const rightMentor = profilesById.get(rightResolution.mentorId) || {};
+    const getOrderKey = (row, student, mentor) => rosterOrder === 'listedMentor'
+      ? row.listed_mentor_name || ''
+      : rosterOrder === 'student' ? student.full_name || row.student_name : mentor.full_name || '';
+    const groupOrder = getOrderKey(left, leftStudent, leftMentor).localeCompare(
+      getOrderKey(right, rightStudent, rightMentor), undefined, { sensitivity: 'base', numeric: true }
+    );
+    return groupOrder || String(leftStudent.full_name || left.student_name).localeCompare(
+      String(rightStudent.full_name || right.student_name), undefined, { sensitivity: 'base', numeric: true }
+    );
   });
   const taggableCount = roster.filter(row => {
     const resolution = resolutions[row.id] || {};
@@ -186,6 +203,10 @@ const ResearchStudyPanel = ({ adminId }) => {
     const mentor = profilesById.get(resolution.mentorId);
     return resolution.studentId && mentor && !mentorMatchesRoster(row, mentor);
   }).length;
+  const visibleReflections = reflections.filter(reflection => activeStudentIds.has(reflection.student_id))
+    .filter(reflection => mentorFilter === 'all' || roster.some(row => row.student_profile_id === reflection.student_id && row.mentor_profile_id === mentorFilter))
+    .filter(reflection => !startDate || new Date(reflection.created_at) >= new Date(`${startDate}T00:00:00Z`))
+    .filter(reflection => !endDate || new Date(reflection.created_at) <= new Date(`${endDate}T23:59:59.999Z`));
 
   const setResolution = (row, field, value) => {
     setResolutions(current => ({ ...current, [row.id]: { ...current[row.id], [field]: value } }));
@@ -325,6 +346,8 @@ const ResearchStudyPanel = ({ adminId }) => {
 
   const inputStyle = { padding: '0.55rem 0.7rem', border: '1px solid #CBD5E1', borderRadius: 7, width: '100%', background: 'white' };
   const buttonStyle = (background, color = 'white') => ({ padding: '0.65rem 0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.45rem', border: 'none', borderRadius: 8, background, color, fontWeight: 700, cursor: 'pointer' });
+  const disclosureStyle = { border: '1px solid #E2E8F0', borderRadius: 12, background: 'white', overflow: 'hidden' };
+  const disclosureSummaryStyle = { padding: '0.9rem 1rem', background: '#F8FAFC', color: '#0F172A', cursor: 'pointer' };
 
   return (
     <section style={{ display: 'grid', gap: '1rem' }}>
@@ -359,7 +382,14 @@ const ResearchStudyPanel = ({ adminId }) => {
         {unresolvedCount} roster rows need an identity match. {duplicateStudentIds.size} app profiles are selected for multiple roster rows and must be corrected before tagging. {mentorReviewCount} current app mentor pairings differ from the source list; the study snapshot will follow the app assignment you already made. App allocations will not be changed.
       </div>}
 
-      <div style={{ padding: '1rem', border: '1px solid #E2E8F0', borderRadius: 12, background: 'white' }}>
+      <details open style={disclosureStyle}>
+        <summary style={disclosureSummaryStyle}>
+          <strong>Cohort review and tagging</strong>
+          <span style={{ display: 'block', margin: '0.25rem 0 0', color: '#64748B', fontSize: '0.82rem', fontWeight: 400 }}>
+            Review mentee profiles and the current app mentor pairings before exporting.
+          </span>
+        </summary>
+        <div style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 10, marginBottom: 12 }}>
           <label style={{ minWidth: 220, flex: 1 }}>Search cohort
             <div style={{ position: 'relative', marginTop: 5 }}><Search size={16} style={{ position: 'absolute', top: 10, left: 10, color: '#64748B' }} /><input style={{ ...inputStyle, paddingLeft: 34 }} value={search} onChange={event => setSearch(event.target.value)} placeholder="Student, registration ID or mentor" /></div>
@@ -368,6 +398,13 @@ const ResearchStudyPanel = ({ adminId }) => {
             <select style={{ ...inputStyle, marginTop: 5 }} value={mentorFilter} onChange={event => setMentorFilter(event.target.value)}>
               <option value="all">All mentors</option>
               {availableMentors.map(mentor => <option key={mentor.id} value={mentor.id}>{mentor.full_name}</option>)}
+            </select>
+          </label>
+          <label style={{ minWidth: 200 }}>View order
+            <select style={{ ...inputStyle, marginTop: 5 }} value={rosterOrder} onChange={event => setRosterOrder(event.target.value)}>
+              <option value="currentMentor">Current FAP mentor (new)</option>
+              <option value="listedMentor">Roster mentor (old)</option>
+              <option value="student">Mentee name</option>
             </select>
           </label>
           <label>From (UTC)<input type="date" style={{ ...inputStyle, marginTop: 5 }} value={startDate} onChange={event => setStartDate(event.target.value)} /></label>
@@ -418,19 +455,22 @@ const ResearchStudyPanel = ({ adminId }) => {
             </tbody>
           </table>
         </div>
-      </div>
+        </div>
+      </details>
 
-      <div style={{ padding: '1rem', border: '1px solid #E2E8F0', borderRadius: 12, background: 'white' }}>
-        <h3 style={{ margin: '0 0 0.75rem', display: 'flex', alignItems: 'center', gap: 8 }}><Clock3 size={18} color="#0F766E" />Reflection submissions and grading</h3>
+      <details style={disclosureStyle}>
+        <summary style={disclosureSummaryStyle}>
+          <strong>Reflection submissions and grading</strong>
+          <span style={{ display: 'block', margin: '0.25rem 0 0', color: '#64748B', fontSize: '0.82rem', fontWeight: 400 }}>
+            {visibleReflections.length} reflections match the selected mentor and date filters.
+          </span>
+        </summary>
+        <div style={{ padding: '1rem' }}>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
             <thead><tr>{['Submitted (UTC)', 'Mentee', 'Mentor', 'Phase', 'Status', 'Grade', 'Score', 'Graded (UTC)', 'Action'].map(text => <th key={text} style={{ textAlign: 'left', background: '#F1F5F9', color: '#475569', fontSize: '0.75rem', padding: 9, whiteSpace: 'nowrap' }}>{text}</th>)}</tr></thead>
             <tbody>
-              {reflections.filter(reflection => activeStudentIds.has(reflection.student_id))
-                .filter(reflection => mentorFilter === 'all' || roster.some(row => row.student_profile_id === reflection.student_id && row.mentor_profile_id === mentorFilter))
-                .filter(reflection => !startDate || new Date(reflection.created_at) >= new Date(`${startDate}T00:00:00Z`))
-                .filter(reflection => !endDate || new Date(reflection.created_at) <= new Date(`${endDate}T23:59:59.999Z`))
-                .map(reflection => {
+              {visibleReflections.map(reflection => {
                   const row = roster.find(item => item.student_profile_id === reflection.student_id);
                   const student = profilesById.get(reflection.student_id);
                   const mentor = profilesById.get(row?.mentor_profile_id);
@@ -446,15 +486,22 @@ const ResearchStudyPanel = ({ adminId }) => {
                     <td style={{ padding: 9 }}><button onClick={() => startGrading(reflection)} style={buttonStyle('#ECFDF5', '#047857')}>{reflection.status === 'Graded' ? 'Regrade' : 'Grade'}</button></td>
                   </tr>;
                 })}
-              {!reflections.some(reflection => activeStudentIds.has(reflection.student_id)) && <tr><td colSpan="9" style={{ padding: 20, textAlign: 'center', color: '#64748B' }}>Tag the matched cohort to load its reflection records.</td></tr>}
+              {!visibleReflections.length && <tr><td colSpan="9" style={{ padding: 20, textAlign: 'center', color: '#64748B' }}>{activeStudentIds.size ? 'No reflections match these mentor and date filters.' : 'Tag the matched cohort to load its reflection records.'}</td></tr>}
             </tbody>
           </table>
         </div>
         <p style={{ margin: '0.6rem 0 0', color: '#64748B', fontSize: '0.78rem' }}>Admin grades use the existing five 0–20 rubric dimensions and are logged with administrator and time in the research timeline.</p>
-      </div>
+        </div>
+      </details>
 
-      <div style={{ padding: '1rem', border: '1px solid #E2E8F0', borderRadius: 12, background: 'white' }}>
-        <h3 style={{ margin: '0 0 0.75rem', display: 'flex', alignItems: 'center', gap: 8 }}><Users size={18} color="#4F46E5" />Study participant tags</h3>
+      <details style={disclosureStyle}>
+        <summary style={disclosureSummaryStyle}>
+          <strong>Study participant tags</strong>
+          <span style={{ display: 'block', margin: '0.25rem 0 0', color: '#64748B', fontSize: '0.82rem', fontWeight: 400 }}>
+            {activeStudentTags.length} active mentees and {activeMentorTags.length} active mentors.
+          </span>
+        </summary>
+        <div style={{ padding: '1rem' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 8 }}>
           {participants.map(participant => <div key={participant.profile_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '0.65rem', border: '1px solid #E2E8F0', borderRadius: 8 }}>
             <div><strong>{profilesById.get(participant.profile_id)?.full_name || 'Account'}</strong><div style={{ color: '#64748B', fontSize: '0.75rem' }}>{participant.participant_code} · {participant.participant_role} · {participant.status}</div></div>
@@ -464,7 +511,8 @@ const ResearchStudyPanel = ({ adminId }) => {
           </div>)}
           {!participants.length && <div style={{ color: '#64748B' }}>No participants tagged yet.</div>}
         </div>
-      </div>
+        </div>
+      </details>
 
       {gradeTarget && <div role="dialog" aria-modal="true" aria-label="Grade study reflection" onClick={() => setGradeTarget(null)} style={{ position: 'fixed', inset: 0, zIndex: 1100, padding: 16, display: 'grid', placeItems: 'center', background: 'rgba(15,23,42,.56)' }}>
         <div onClick={event => event.stopPropagation()} style={{ width: 'min(900px,100%)', maxHeight: '92vh', overflowY: 'auto', background: 'white', borderRadius: 12, padding: 20, boxShadow: '0 24px 64px rgba(15,23,42,.3)' }}>
