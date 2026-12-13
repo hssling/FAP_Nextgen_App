@@ -173,7 +173,7 @@ const ResearchStudyPanel = ({ adminId }) => {
     const student = profilesById.get(resolution.studentId) || {};
     const mentor = profilesById.get(resolution.mentorId) || {};
     const query = search.toLowerCase().trim();
-    const matchesSearch = !query || [row.student_name, row.registration_reference, mentor.full_name, student.full_name]
+    const matchesSearch = !query || [row.student_name, row.registration_reference, row.listed_mentor_name, mentor.full_name, student.full_name]
       .some(value => String(value || '').toLowerCase().includes(query));
     const matchesMentor = mentorFilter === 'all' || resolution.mentorId === mentorFilter;
     return matchesSearch && matchesMentor;
@@ -184,15 +184,17 @@ const ResearchStudyPanel = ({ adminId }) => {
     const rightStudent = profilesById.get(rightResolution.studentId) || {};
     const leftMentor = profilesById.get(leftResolution.mentorId) || {};
     const rightMentor = profilesById.get(rightResolution.mentorId) || {};
-    const getOrderKey = (row, student, mentor) => rosterOrder === 'listedMentor'
-      ? row.listed_mentor_name || ''
-      : rosterOrder === 'student' ? student.full_name || row.student_name : mentor.full_name || '';
-    const groupOrder = getOrderKey(left, leftStudent, leftMentor).localeCompare(
-      getOrderKey(right, rightStudent, rightMentor), undefined, { sensitivity: 'base', numeric: true }
-    );
-    return groupOrder || String(leftStudent.full_name || left.student_name).localeCompare(
-      String(rightStudent.full_name || right.student_name), undefined, { sensitivity: 'base', numeric: true }
-    );
+    const textOrder = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base', numeric: true });
+    const studentNameOrder = textOrder(leftStudent.full_name || left.student_name, rightStudent.full_name || right.student_name);
+    const isDescending = rosterOrder.endsWith('Desc');
+    const order = rosterOrder.startsWith('listedMentor')
+      ? textOrder(left.listed_mentor_name, right.listed_mentor_name) || studentNameOrder
+      : rosterOrder.startsWith('currentMentor')
+        ? textOrder(leftMentor.full_name, rightMentor.full_name) || studentNameOrder
+        : rosterOrder === 'registration'
+          ? textOrder(left.registration_reference, right.registration_reference) || studentNameOrder
+          : studentNameOrder;
+    return isDescending ? -order : order;
   });
   const taggableCount = roster.filter(row => {
     const resolution = resolutions[row.id] || {};
@@ -420,11 +422,15 @@ const ResearchStudyPanel = ({ adminId }) => {
               {availableMentors.map(mentor => <option key={mentor.id} value={mentor.id}>{mentor.full_name}</option>)}
             </select>
           </label>
-          <label style={{ minWidth: 200 }}>View order
+          <label style={{ minWidth: 210 }}>Order cohort
             <select style={{ ...inputStyle, marginTop: 5 }} value={rosterOrder} onChange={event => setRosterOrder(event.target.value)}>
-              <option value="currentMentor">Current FAP mentor (new)</option>
-              <option value="listedMentor">Roster mentor (old)</option>
-              <option value="student">Mentee name</option>
+              <option value="currentMentor">Current FAP mentor (new, A–Z)</option>
+              <option value="currentMentorDesc">Current FAP mentor (new, Z–A)</option>
+              <option value="listedMentor">Roster mentor (old, A–Z)</option>
+              <option value="listedMentorDesc">Roster mentor (old, Z–A)</option>
+              <option value="student">Mentee name (A–Z)</option>
+              <option value="studentDesc">Mentee name (Z–A)</option>
+              <option value="registration">Registration ID (A–Z)</option>
             </select>
           </label>
           <label>From (UTC)<input type="date" style={{ ...inputStyle, marginTop: 5 }} value={startDate} onChange={event => setStartDate(event.target.value)} /></label>
