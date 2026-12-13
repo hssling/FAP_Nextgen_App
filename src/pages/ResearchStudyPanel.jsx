@@ -72,6 +72,7 @@ const ResearchStudyPanel = ({ adminId }) => {
   const [search, setSearch] = useState('');
   const [mentorFilter, setMentorFilter] = useState('all');
   const [rosterOrder, setRosterOrder] = useState('currentMentor');
+  const [reflectionOrder, setReflectionOrder] = useState('submittedNewest');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [loading, setLoading] = useState(true);
@@ -206,7 +207,26 @@ const ResearchStudyPanel = ({ adminId }) => {
   const visibleReflections = reflections.filter(reflection => activeStudentIds.has(reflection.student_id))
     .filter(reflection => mentorFilter === 'all' || roster.some(row => row.student_profile_id === reflection.student_id && row.mentor_profile_id === mentorFilter))
     .filter(reflection => !startDate || new Date(reflection.created_at) >= new Date(`${startDate}T00:00:00Z`))
-    .filter(reflection => !endDate || new Date(reflection.created_at) <= new Date(`${endDate}T23:59:59.999Z`));
+    .filter(reflection => !endDate || new Date(reflection.created_at) <= new Date(`${endDate}T23:59:59.999Z`))
+    .sort((left, right) => {
+      const leftRow = roster.find(row => row.student_profile_id === left.student_id);
+      const rightRow = roster.find(row => row.student_profile_id === right.student_id);
+      const leftStudent = profilesById.get(left.student_id)?.full_name || leftRow?.student_name || '';
+      const rightStudent = profilesById.get(right.student_id)?.full_name || rightRow?.student_name || '';
+      const leftMentor = profilesById.get(leftRow?.mentor_profile_id)?.full_name || leftRow?.listed_mentor_name || '';
+      const rightMentor = profilesById.get(rightRow?.mentor_profile_id)?.full_name || rightRow?.listed_mentor_name || '';
+      const textOrder = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base', numeric: true });
+      switch (reflectionOrder) {
+        case 'submittedOldest': return new Date(left.created_at || 0) - new Date(right.created_at || 0);
+        case 'mentee': return textOrder(leftStudent, rightStudent) || new Date(right.created_at || 0) - new Date(left.created_at || 0);
+        case 'mentor': return textOrder(leftMentor, rightMentor) || textOrder(leftStudent, rightStudent);
+        case 'status': return textOrder(left.status || 'Pending', right.status || 'Pending') || new Date(right.created_at || 0) - new Date(left.created_at || 0);
+        case 'grade': return textOrder(left.grade || '', right.grade || '') || textOrder(leftStudent, rightStudent);
+        case 'score': return (Number(right.total_score ?? -1) - Number(left.total_score ?? -1)) || new Date(right.created_at || 0) - new Date(left.created_at || 0);
+        case 'gradedNewest': return new Date(right.graded_at || 0) - new Date(left.graded_at || 0) || new Date(right.created_at || 0) - new Date(left.created_at || 0);
+        default: return new Date(right.created_at || 0) - new Date(left.created_at || 0);
+      }
+    });
 
   const setResolution = (row, field, value) => {
     setResolutions(current => ({ ...current, [row.id]: { ...current[row.id], [field]: value } }));
@@ -466,6 +486,20 @@ const ResearchStudyPanel = ({ adminId }) => {
           </span>
         </summary>
         <div style={{ padding: '1rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+          <label style={{ minWidth: 230, maxWidth: 320, width: '100%' }}>Order reflections
+            <select style={{ ...inputStyle, marginTop: 5 }} value={reflectionOrder} onChange={event => setReflectionOrder(event.target.value)}>
+              <option value="submittedNewest">Submission time (newest first)</option>
+              <option value="submittedOldest">Submission time (oldest first)</option>
+              <option value="mentee">Mentee name (A–Z)</option>
+              <option value="mentor">Mentor name (A–Z)</option>
+              <option value="status">Grading status</option>
+              <option value="grade">Grade</option>
+              <option value="score">Score (highest first)</option>
+              <option value="gradedNewest">Graded time (newest first)</option>
+            </select>
+          </label>
+        </div>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
             <thead><tr>{['Submitted (UTC)', 'Mentee', 'Mentor', 'Phase', 'Status', 'Grade', 'Score', 'Graded (UTC)', 'Action'].map(text => <th key={text} style={{ textAlign: 'left', background: '#F1F5F9', color: '#475569', fontSize: '0.75rem', padding: 9, whiteSpace: 'nowrap' }}>{text}</th>)}</tr></thead>
