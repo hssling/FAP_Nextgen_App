@@ -4,13 +4,14 @@ import { supabase } from '../services/supabaseClient';
 import {
     GraduationCap, BookOpen, CheckCircle, Users, Home,
     FileText, Star, TrendingUp, RefreshCw, AlertCircle,
-    Search, AlertTriangle, Crown, Download, X, ExternalLink, FileSpreadsheet
+    Search, AlertTriangle, Crown, Download, X, ExternalLink, FileSpreadsheet, ClipboardList
 } from 'lucide-react';
 import { calculateBadges } from '../utils/gamification';
 import BadgeDisplay from '../components/shared/BadgeDisplay';
 import { get, set } from 'idb-keyval';
 import { withRetry } from '../utils/retryUtils';
 import { formatStudentIdentifiers } from '../utils/studentIdentity';
+import ResearchStudyPanel from './ResearchStudyPanel';
 
 const REFLECT_CRITERIA = [
     { id: 'score_exploration', label: 'Exploration' },
@@ -879,7 +880,8 @@ const AdminDashboard = () => {
                 {[
                     { id: 'overview', label: 'Overview', icon: TrendingUp },
                     { id: 'oversight', label: 'Grades', icon: Star },
-                    { id: 'students', label: 'Students', icon: Users }
+                    { id: 'students', label: 'Students', icon: Users },
+                    { id: 'research', label: 'Research Export', icon: ClipboardList }
                 ].map(tab => (
                     <button
                         key={tab.id}
@@ -1157,6 +1159,8 @@ const AdminDashboard = () => {
                     )}
                 </div>
             )}
+
+            {activeTab === 'research' && <ResearchStudyPanel adminId={profile?.id} />}
 
             {selectedReflection && (
                 <div
